@@ -7,3 +7,8 @@ main = "worker.js"
 [env.production]
 route = "" # Optionally specify the route
 zone_id = "" # Optionally specify the zone ID
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true

@@ -3,8 +3,8 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 
 // worker.js
 var worker_default = {
-  async fetch(request) {
-    return handleRequest(request);
+  async fetch(request, env) {
+    return handleRequest(request, env);
   }
 };
 var AD_PATTERNS = [
@@ -52,8 +52,18 @@ function isAdRequest(url) {
   return AD_PATTERNS.some((pattern) => urlLower.includes(pattern));
 }
 __name(isAdRequest, "isAdRequest");
-async function handleRequest(request) {
+async function handleRequest(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/po-cloud.zip") {
+    const assetResponse = await env.ASSETS.fetch(request);
+    const assetHeaders = new Headers(assetResponse.headers);
+    assetHeaders.set("Content-Disposition", 'attachment; filename="po-cloud.zip"');
+    return new Response(assetResponse.body, {
+      status: assetResponse.status,
+      statusText: assetResponse.statusText,
+      headers: assetHeaders
+    });
+  }
   if (url.pathname === "/" || url.pathname === "") {
     return new Response(getMainHTML(), {
       headers: {
@@ -761,6 +771,64 @@ function getMainHTML() {
         #install-btn {
             display: none;
         }
+
+        #settings-panel {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 10000;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            background: rgba(0, 0, 0, 0.85);
+        }
+
+        #settings-panel.open {
+            display: flex;
+        }
+
+        #settings-card {
+            width: min(420px, 100%);
+            padding: 24px;
+            border: 1px solid #fff;
+            background: #000;
+            color: #fff;
+        }
+
+        #settings-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 20px;
+        }
+
+        #settings-header h2 {
+            font-size: 1.25rem;
+        }
+
+        #settings-close {
+            width: 36px;
+            height: 36px;
+            border: 1px solid #fff;
+            background: #000;
+            color: #fff;
+            cursor: pointer;
+        }
+
+        #settings-card p {
+            margin-bottom: 16px;
+        }
+
+        #download-zip {
+            display: inline-flex;
+            align-items: center;
+            min-height: 42px;
+            padding: 0 16px;
+            border: 1px solid #fff;
+            background: #fff;
+            color: #000;
+            text-decoration: none;
+        }
     </style>
 </head>
 <body>
@@ -780,6 +848,12 @@ function getMainHTML() {
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
             </svg>
         </button>
+        <button class="dock-btn" id="settings-btn" onclick="openSettings()" title="Settings" aria-label="Settings" aria-controls="settings-panel" aria-expanded="false">
+            <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="3"/>
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.4 15a1.7 1.7 0 00.34 1.88l.06.06-1.6 2.77-.08-.02a1.7 1.7 0 00-1.83.65l-.05.07h-3.2l-.03-.08a1.7 1.7 0 00-1.53-1.1h-.1l-1.6-2.77.05-.07A1.7 1.7 0 008.2 14.6l-.08-.04v-3.2l.08-.04a1.7 1.7 0 00.65-1.83l-.02-.08 1.6-2.77.08.02a1.7 1.7 0 001.83-.65l.05-.07h3.2l.03.08a1.7 1.7 0 001.53 1.1h.1l1.6 2.77-.05.07a1.7 1.7 0 00.08 1.98l.08.04v3.2z"/>
+            </svg>
+        </button>
         <button class="dock-btn" id="install-btn" onclick="installPWA()" title="Install App">
             <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
@@ -787,10 +861,24 @@ function getMainHTML() {
         </button>
     </div>
 
+    <div id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
+        <section id="settings-card">
+            <div id="settings-header">
+                <h2 id="settings-title">Settings</h2>
+                <button id="settings-close" type="button" onclick="closeSettings()" aria-label="Close settings">X</button>
+            </div>
+            <p>Download a copy of the PO Cloud project.</p>
+            <a id="download-zip" href="/po-cloud.zip" download="po-cloud.zip">Download PO Cloud ZIP</a>
+        </section>
+    </div>
+
     <script>
         const frameContainer = document.getElementById('frame-container');
         const homeBtn = document.getElementById('home-btn');
         const btnDock = document.getElementById('btn-dock');
+        const settingsBtn = document.getElementById('settings-btn');
+        const settingsPanel = document.getElementById('settings-panel');
+        const settingsCloseBtn = document.getElementById('settings-close');
         
         let isShowingGame = false;
         let mainURL = '/proxy/' + encodeURIComponent('https://web.cloudmoonapp.com/');
@@ -903,9 +991,35 @@ function getMainHTML() {
         
         // Initialize with multi-layer shadow DOM
         createMultiLayerShadowFrame(mainURL, false);
+
+        function openSettings() {
+            settingsPanel.classList.add('open');
+            settingsPanel.setAttribute('aria-hidden', 'false');
+            settingsBtn.setAttribute('aria-expanded', 'true');
+            settingsCloseBtn.focus();
+        }
+
+        function closeSettings() {
+            settingsPanel.classList.remove('open');
+            settingsPanel.setAttribute('aria-hidden', 'true');
+            settingsBtn.setAttribute('aria-expanded', 'false');
+            settingsBtn.focus();
+        }
+
+        settingsPanel.addEventListener('click', (event) => {
+            if (event.target === settingsPanel) {
+                closeSettings();
+            }
+        });
+
+        document.addEventListener('keydown', (event) => {
+            if (event.key === 'Escape' && settingsPanel.classList.contains('open')) {
+                closeSettings();
+            }
+        });
         
         document.addEventListener('click', (e) => {
-            if (currentIframe && e.target !== currentIframe) {
+            if (currentIframe && e.target !== currentIframe && !btnDock.contains(e.target) && !settingsPanel.contains(e.target)) {
                 focusIframe();
             }
         });
