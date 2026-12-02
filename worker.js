@@ -433,11 +433,10 @@ function fixButtons() {
   
   // Intercept window.open for games - now proxy through worker
   var origOpen = window.open;
-  var workerOrigin = window.location.origin;
 
   function sendGameUrl(url) {
     if (window.parent && window.parent !== window) {
-      window.parent.postMessage({type: "LOAD_GAME", url: url}, workerOrigin);
+      window.parent.postMessage({type: "LOAD_GAME", url: url}, "*");
     }
   }
 

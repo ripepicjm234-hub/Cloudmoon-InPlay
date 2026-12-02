@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <title>PO Cloud</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body,
+    #app {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      overflow: hidden;
+      background: #000;
+      color: #fff;
+      font: 16px system-ui, sans-serif;
+    }
+
+    #frame-container,
+    #app-frame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: #000;
+    }
+
+    #dock {
+      position: fixed;
+      z-index: 2;
+      bottom: 16px;
+      left: 16px;
+      display: flex;
+      gap: 8px;
+    }
+
+    button {
+      min-height: 42px;
+      padding: 0 14px;
+      border: 1px solid #fff;
+      background: #000;
+      color: #fff;
+      cursor: pointer;
+    }
+
+    button:hover {
+      background: #fff;
+      color: #000;
+    }
+
+    #settings-panel {
+      position: fixed;
+      z-index: 3;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgb(0 0 0 / 85%);
+    }
+
+    #settings-panel.open {
+      display: flex;
+    }
+
+    #settings-card {
+      width: min(440px, 100%);
+      padding: 24px;
+      border: 1px solid #fff;
+      background: #000;
+    }
+
+    #settings-card h1 {
+      margin-top: 0;
+      font-size: 1.25rem;
+    }
+
+    #worker-url {
+      width: 100%;
+      min-height: 42px;
+      margin: 8px 0 12px;
+      padding: 8px;
+      border: 1px solid #fff;
+      background: #000;
+      color: #fff;
+    }
+
+    #connection-status {
+      min-height: 1.5em;
+      overflow-wrap: anywhere;
+    }
+
+    @media (max-width: 480px) {
+      #dock {
+        right: 12px;
+        bottom: 12px;
+        left: 12px;
+      }
+
+      #dock button {
+        flex: 1;
+        padding: 0 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main id="app">
+    <div id="frame-container" aria-label="PO Cloud app"></div>
+  </main>
+
+  <nav id="dock" aria-label="App controls">
+    <button id="home-btn" type="button">Home</button>
+    <button id="fullscreen-btn" type="button">Fullscreen</button>
+    <button id="settings-btn" type="button" aria-controls="settings-panel" aria-expanded="false">Settings</button>
+  </nav>
+
+  <section id="settings-panel" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-hidden="true">
+    <div id="settings-card">
+      <h1 id="settings-title">Connect to your Cloudflare Worker</h1>
+      <p>GitHub Pages hosts this static interface. Enter the HTTPS URL of the Worker that handles proxy requests.</p>
+      <form id="worker-form">
+        <label for="worker-url">Worker URL</label>
+        <input id="worker-url" type="url" inputmode="url" placeholder="https://your-worker.example.workers.dev" autocomplete="url" required>
+        <button type="submit">Connect</button>
+      </form>
+      <p id="connection-status" role="status" aria-live="polite"></p>
+      <button id="settings-close" type="button">Close</button>
+    </div>
+  </section>
+
+  <script>
+    const frameContainer = document.getElementById('frame-container');
+    const settingsPanel = document.getElementById('settings-panel');
+    const settingsButton = document.getElementById('settings-btn');
+    const workerInput = document.getElementById('worker-url');
+    const statusMessage = document.getElementById('connection-status');
+    const workerStorageKey = 'po-cloud-worker-url';
+    let workerUrl = '';
+    let currentFrame = null;
+
+    function showSettings(message = '') {
+      statusMessage.textContent = message;
+      settingsPanel.classList.add('open');
+      settingsPanel.setAttribute('aria-hidden', 'false');
+      settingsButton.setAttribute('aria-expanded', 'true');
+      workerInput.focus();
+    }
+
+    function closeSettings() {
+      settingsPanel.classList.remove('open');
+      settingsPanel.setAttribute('aria-hidden', 'true');
+      settingsButton.setAttribute('aria-expanded', 'false');
+      settingsButton.focus();
+    }
+
+    function normalizeWorkerUrl(value) {
+      const parsed = new URL(value.trim());
+      if (parsed.protocol !== 'https:' || parsed.pathname !== '/' || parsed.search || parsed.hash) {
+        throw new Error('Enter an HTTPS Worker origin without a path, query, or fragment.');
+      }
+      return parsed.origin;
+    }
+
+    function makeWorkerUrl(path) {
+      return `${workerUrl}${path}`;
+    }
+
+    function createFrame(url) {
+      frameContainer.replaceChildren();
+      currentFrame = document.createElement('iframe');
+      currentFrame.id = 'app-frame';
+      currentFrame.title = 'PO Cloud';
+      currentFrame.setAttribute(
+        'sandbox',
+        'allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox allow-presentation allow-same-origin allow-scripts allow-downloads allow-pointer-lock allow-top-navigation-by-user-activation'
+      );
+      currentFrame.setAttribute(
+        'allow',
+        'accelerometer; camera; encrypted-media; geolocation; gyroscope; hid; microphone; midi; clipboard-read; clipboard-write; xr-spatial-tracking; gamepad'
+      );
+      currentFrame.referrerPolicy = 'no-referrer-when-downgrade';
+      currentFrame.src = url;
+      frameContainer.appendChild(currentFrame);
+    }
+
+    function goHome() {
+      if (!workerUrl) {
+        showSettings('Connect a Worker URL to start.');
+        return;
+      }
+      createFrame(makeWorkerUrl(`/proxy/${encodeURIComponent('https://web.cloudmoonapp.com/')}`));
+    }
+
+    document.getElementById('worker-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      try {
+        workerUrl = normalizeWorkerUrl(workerInput.value);
+        localStorage.setItem(workerStorageKey, workerUrl);
+        closeSettings();
+        goHome();
+      } catch (error) {
+        statusMessage.textContent = error.message;
+      }
+    });
+
+    document.getElementById('home-btn').addEventListener('click', goHome);
+    document.getElementById('settings-btn').addEventListener('click', () => showSettings());
+    document.getElementById('settings-close').addEventListener('click', closeSettings);
+    settingsPanel.addEventListener('click', (event) => {
+      if (event.target === settingsPanel) closeSettings();
+    });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && settingsPanel.classList.contains('open')) closeSettings();
+    });
+
+    document.getElementById('fullscreen-btn').addEventListener('click', () => {
+      if (currentFrame?.contentWindow && workerUrl) {
+        currentFrame.contentWindow.postMessage({ type: 'REQUEST_FULLSCREEN' }, workerUrl);
+      } else {
+        frameContainer.requestFullscreen?.();
+      }
+    });
+
+    window.addEventListener('message', (event) => {
+      if (!workerUrl || event.origin !== workerUrl || event.source !== currentFrame?.contentWindow || event.data?.type !== 'LOAD_GAME') return;
+
+      const gameUrl = event.data.url;
+      if (typeof gameUrl !== 'string') return;
+      let parsed;
+      try {
+        parsed = new URL(gameUrl, workerUrl);
+      } catch {
+        return;
+      }
+      if (parsed.origin === workerUrl) {
+        createFrame(parsed.href);
+      } else if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        createFrame(makeWorkerUrl(`/proxy/${encodeURIComponent(parsed.href)}`));
+      }
+    });
+
+    try {
+      workerUrl = normalizeWorkerUrl(localStorage.getItem(workerStorageKey) || '');
+      workerInput.value = workerUrl;
+      goHome();
+    } catch {
+      showSettings('Enter the HTTPS URL of your Cloudflare Worker to connect.');
+    }
+  </script>
+</body>
+</html>
