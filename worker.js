@@ -189,7 +189,43 @@ async function proxyCloudMoon(request) {
   if (contentType.includes("text/html")) {
     let html = await response.text();
     html = blockAdsInHTML(html);
+    const targetPage = new URL(targetURL);
+    const applyMonoTheme = targetPage.hostname === "web.cloudmoonapp.com";
     const injectionCode = `
+${applyMonoTheme ? `
+<style id="po-cloud-mono-theme">
+  aside.sidebar {
+    display: none !important;
+  }
+  html, body,
+  body *:not(img):not(video):not(canvas):not(iframe):not(svg):not(path) {
+    background-color: #000 !important;
+    background-image: none !important;
+    color: #fff !important;
+    border-color: #fff !important;
+    box-shadow: none !important;
+  }
+  iframe {
+    background-color: #000 !important;
+  }
+  body *:not(img):not(video):not(canvas):not(iframe):not(svg):not(path):is(button, input, select, textarea) {
+    background-color: #fff !important;
+    color: #000 !important;
+    border: 1px solid #fff !important;
+  }
+  body *:not(img):not(video):not(canvas):not(iframe):not(svg):not(path):is(button) * {
+    color: #000 !important;
+  }
+  a, a * {
+    color: #fff !important;
+  }
+  svg, svg * {
+    color: currentColor !important;
+    fill: currentColor !important;
+    stroke: currentColor !important;
+  }
+</style>
+` : ""}
 <style id="cm-ad-blocker-css">
   /* Hide ONLY the specific ad container divs */
   .a-div-horizontal,
@@ -274,6 +310,34 @@ async function proxyCloudMoon(request) {
     });
   }
   
+  function rebrandAndRemoveDiscord() {
+    document.querySelectorAll('a, button, [role="button"], article, li, [class*="card"]').forEach(function(element) {
+      var label = [
+        element.textContent,
+        element.getAttribute('aria-label'),
+        element.getAttribute('title'),
+        element.getAttribute('href')
+      ].join(' ');
+
+      if (/discord/i.test(label)) {
+        var card = element.closest('article, li, [class*="card"]');
+        (card || element).remove();
+      }
+    });
+
+    document.querySelectorAll('.logo, a, button, [role="link"]').forEach(function(element) {
+      var label = element.textContent.trim() + ' ' + Array.from(element.querySelectorAll('img')).map(function(image) {
+        return image.getAttribute('alt') || '';
+      }).join(' ');
+
+      if (/cloudmoon/i.test(label) && (element.matches('.logo') || /^cloudmoon$/i.test(element.textContent.trim()))) {
+        element.replaceChildren(document.createTextNode('PO Cloud'));
+      }
+    });
+
+    document.title = 'PO Cloud';
+  }
+
 function fixButtons() { 
   var allBtns = document.querySelectorAll("button.google-button, button.apple-button");
     for (var i = 0; i < allBtns.length; i++) {
@@ -306,6 +370,7 @@ function fixButtons() {
   
   // Run ad removal immediately
   removeAds();
+  rebrandAndRemoveDiscord();
   
   // Run immediately
   fixButtons();
@@ -315,6 +380,7 @@ function fixButtons() {
     document.addEventListener("DOMContentLoaded", function() {
       fixButtons();
       removeAds();
+      rebrandAndRemoveDiscord();
       console.log('[Worker] DOM ready, all ads have been removed');
     });
   }
@@ -323,6 +389,7 @@ function fixButtons() {
   window.addEventListener("load", function() {
     fixButtons();
     removeAds();
+    rebrandAndRemoveDiscord();
     console.log('[Worker] Window sucessfully loaded, all ads have been removed');
   });
   
@@ -330,12 +397,14 @@ function fixButtons() {
   setInterval(function() {
     fixButtons();
     removeAds();
+    rebrandAndRemoveDiscord();
   }, 200);
   
   // MutationObserver
   var observer = new MutationObserver(function() {
     fixButtons();
     removeAds();
+    rebrandAndRemoveDiscord();
   });
   
   function startObserver() {
@@ -592,15 +661,15 @@ function getMainHTML() {
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Home - Classroom</title>
+    <title>PO Cloud</title>
     <meta name="description" content="Play Roblox, Fortnite, Call of Duty Mobile, Delta Force, and more in your browser">
     
     <!-- PWA Meta Tags -->
-    <meta name="theme-color" content="#2d2d2d">
+    <meta name="theme-color" content="#000000">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="CloudMoon">
+    <meta name="apple-mobile-web-app-title" content="PO Cloud">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/favicon.png">
     
@@ -614,8 +683,8 @@ function getMainHTML() {
         
         body {
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
-            background: #0d1117;
-            color: #c9d1d9;
+            background: #000;
+            color: #fff;
             overflow: hidden;
         }
         
@@ -630,7 +699,7 @@ function getMainHTML() {
             flex: 1;
             width: 100%;
             height: 100%;
-            background: white;
+            background: #000;
             position: relative;
         }
         
@@ -638,7 +707,7 @@ function getMainHTML() {
             width: 100%;
             height: 100%;
             border: none;
-            background: white;
+            background: #000;
             outline: none;
         }
         
@@ -668,20 +737,21 @@ function getMainHTML() {
             height: 44px;
             border-radius: 50%;
             border: none;
-            background: rgba(45, 45, 45, 0.85);
+            background: #fff;
             backdrop-filter: blur(6px);
             -webkit-backdrop-filter: blur(6px);
-            color: #e0e0e0;
+            color: #000;
             cursor: pointer;
             display: flex;
             align-items: center;
             justify-content: center;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.4);
+            box-shadow: none;
             transition: background 0.2s, transform 0.15s;
         }
 
         .dock-btn:hover {
-            background: rgba(74, 74, 74, 0.95);
+            background: #000;
+            color: #fff;
         }
 
         .dock-btn:active {
@@ -723,7 +793,7 @@ function getMainHTML() {
         const btnDock = document.getElementById('btn-dock');
         
         let isShowingGame = false;
-        let mainURL = '/web.cloudmoonapp.com/';
+        let mainURL = '/proxy/' + encodeURIComponent('https://web.cloudmoonapp.com/');
         let shadowRoots = [];
         let currentIframe = null;
         
@@ -783,7 +853,7 @@ function getMainHTML() {
                     const sandboxAttr = isGame ? SANDBOX_GAME : SANDBOX_HOME;
                     iframe.setAttribute('sandbox', sandboxAttr);
                     iframe.setAttribute('allow', ALLOW_PERMISSIONS);
-                    iframe.setAttribute('title', isGame ? 'Game Preview' : 'CloudMoon Preview');
+                    iframe.setAttribute('title', isGame ? 'Game Preview' : 'PO Cloud Preview');
                     iframe.setAttribute('referrerpolicy', 'no-referrer-when-downgrade');
                     iframe.setAttribute('importance', 'high');
                     iframe.setAttribute('loading', 'eager');
@@ -966,15 +1036,15 @@ __name(getMainHTML, "getMainHTML");
 function getManifest() {
   return JSON.stringify({
     "id": "/?source=pwa",
-    "name": "Google Classroom",
-    "short_name": "Classroom",
-    "description": "A Simple way for Parents, Students, And teachers to connect trought learning using Googles most powerfull Google classroom version yet",
+    "name": "PO Cloud",
+    "short_name": "PO Cloud",
+    "description": "Play games and apps in your browser with PO Cloud.",
     "start_url": "/?source=pwa",
     "scope": "/",
     "display": "standalone",
     "display_override": ["standalone", "minimal-ui"],
-    "background_color": "#0d1117",
-    "theme_color": "#2d2d2d",
+    "background_color": "#000000",
+    "theme_color": "#000000",
     "orientation": "any",
     "icons": [
       {
